@@ -1,10 +1,10 @@
 {
-  "name": "agent-wallet-firewall",
+  "name": "@evolve-hodl/tollgate",
   "version": "0.1.0",
   "description": "A firewall between AI agents and wallets. Checks every transaction against rules, simulation, threat lists and the owner's intent before it is signed.",
   "type": "module",
   "bin": {
-    "agent-wallet-firewall": "dist/cli.js"
+    "tollgate": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -21,6 +21,8 @@
     "prepare": "tsc"
   },
   "keywords": [
+    "tollgate",
+    "tollgate",
     "mcp",
     "ai-agents",
     "wallet",
@@ -46,5 +48,10 @@
     "@types/node": "^26.6.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/evolve-hodl/tollgate.git"
+  },
+  "homepage": "https://github.com/evolve-hodl/tollgate#readme"
 }

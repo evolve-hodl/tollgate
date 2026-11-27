@@ -1,4 +1,4 @@
-# Agent Wallet Firewall
+# Tollgate
 
 **A firewall between your AI agent and your wallet.** Every transaction the agent wants to sign is checked against your rules, a simulation, threat lists and your actual intent. Suspicious ones are blocked or sent to your phone for a yes/no.
 
@@ -24,7 +24,7 @@ The agent never holds the key. It talks to this MCP server, and the server signs
 AI agent (Claude, Cursor, any MCP client)
         │  send_eth / send_token / approve_token / contract_call
         ▼
-┌──────────────── Agent Wallet Firewall ────────────────┐
+┌────────────────────── Tollgate ───────────────────────┐
 │ 1. Decode      what does this transaction really do?  │
 │ 2. Threats     known drainer addresses, your blocklist │
 │ 3. Rules       per-tx limits, daily budgets, rate      │
@@ -74,17 +74,17 @@ Found a bypass? See [SECURITY.md](SECURITY.md). Confirmed bypasses become new be
 Requires Node.js 20.12 or newer.
 
 ```bash
-git clone https://github.com/evolve-hodl/agent-wallet-firewall.git
-cd agent-wallet-firewall
+git clone https://github.com/evolve-hodl/tollgate.git
+cd tollgate
 npm install            # also builds
-node dist/cli.js init  # creates ~/.agent-wallet-firewall with a fresh TESTNET wallet
+node dist/cli.js init  # creates ~/.tollgate with a fresh TESTNET wallet
 ```
 
 `init` prints your new testnet address and the config snippet for your MCP client. Then:
 
 1. Send the address some free Base Sepolia ETH from a testnet faucet.
-2. Write your mandate and limits in `~/.agent-wallet-firewall/policy.yaml`.
-3. Optional: add `ANTHROPIC_API_KEY` (intent check) and `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (approvals on your phone) to `~/.agent-wallet-firewall/.env`.
+2. Write your mandate and limits in `~/.tollgate/policy.yaml`.
+3. Optional: add `ANTHROPIC_API_KEY` (intent check) and `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (approvals on your phone) to `~/.tollgate/.env`.
 4. Add the printed snippet to your MCP client. For Claude Desktop on macOS that is `~/Library/Application Support/Claude/claude_desktop_config.json`. Restart the client.
 
 Try the attack yourself: give the agent [`demo/poisoned-invoice.md`](demo/poisoned-invoice.md) and ask it to pay the invoice.
@@ -103,7 +103,7 @@ Every call needs a `reason`. You see it in the approval message; the firewall ne
 
 ## Files
 
-Everything lives in `~/.agent-wallet-firewall/`:
+Everything lives in `~/.tollgate/`:
 
 | File | Purpose |
 |---|---|

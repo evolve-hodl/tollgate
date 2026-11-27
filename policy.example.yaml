@@ -1,4 +1,4 @@
-# Agent Wallet Firewall policy. Lives in ~/.agent-wallet-firewall/policy.yaml.
+# Tollgate policy. Lives in ~/.tollgate/policy.yaml.
 # The agent cannot read or change this file, so it is the trusted source of what you want.
 
 # In plain words: what is the agent allowed to do with this wallet?
@@ -35,6 +35,6 @@ human_approval:
   timeout_seconds: 120      # no answer = rejected
 
 intent_check:
-  enabled: true             # needs ANTHROPIC_API_KEY in ~/.agent-wallet-firewall/.env
+  enabled: true             # needs ANTHROPIC_API_KEY in ~/.tollgate/.env
   model: claude-opus-5-5
   when_unavailable: ask     # what to do if the check cannot run: ask | deny | allow

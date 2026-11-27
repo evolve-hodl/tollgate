@@ -1,6 +1,6 @@
 # Security
 
-Agent Wallet Firewall is early software (version 0, testnet only). Do not use it with a wallet that holds real money yet.
+Tollgate is early software (version 0, testnet only). Do not use it with a wallet that holds real money yet.
 
 ## Reporting a vulnerability
 

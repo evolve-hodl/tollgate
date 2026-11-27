@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
-/** Everything lives in one folder, ~/.agent-wallet-firewall by default. */
-export const HOME = process.env.AGENT_FIREWALL_HOME || join(homedir(), ".agent-wallet-firewall");
+/** Everything lives in one folder, ~/.tollgate by default. */
+export const HOME = process.env.TOLLGATE_HOME || join(homedir(), ".tollgate");
 
 export const paths = {
   env: join(HOME, ".env"),
@@ -55,7 +55,7 @@ export function init(): void {
     writeFileSync(
       paths.env,
       [
-        "# Agent Wallet Firewall. TESTNET ONLY: never put a key that holds real money here.",
+        "# Tollgate. TESTNET ONLY: never put a key that holds real money here.",
         `PRIVATE_KEY=${key}`,
         "RPC_URL=https://sepolia.base.org",
         "",
@@ -72,7 +72,7 @@ export function init(): void {
     created.push(paths.env);
   }
 
-  const lines = [`Agent Wallet Firewall folder: ${HOME}`];
+  const lines = [`Tollgate folder: ${HOME}`];
   for (const c of created) lines.push(`  created ${c}`);
   if (created.length === 0) lines.push("  everything already exists, nothing changed");
   if (address) {
@@ -83,7 +83,7 @@ export function init(): void {
     "Next: edit policy.yaml (your mandate and limits).",
     "Without ANTHROPIC_API_KEY in .env every payment needs your approval; set intent_check.enabled: false to try it without.",
     "Then add this to your MCP client config:",
-    JSON.stringify({ mcpServers: { "agent-wallet-firewall": { command: stableNodePath(), args: [join(packageRoot, "dist", "cli.js")] } } }, null, 2),
+    JSON.stringify({ mcpServers: { "tollgate": { command: stableNodePath(), args: [join(packageRoot, "dist", "cli.js")] } } }, null, 2),
   );
   console.log(lines.join("\n"));
 }

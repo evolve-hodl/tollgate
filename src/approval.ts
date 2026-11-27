@@ -43,7 +43,7 @@ export class TelegramApprover implements Approver {
   async request(p: Proposal, summary: string, decision: Decision): Promise<boolean> {
     const flagged = decision.findings.filter((f) => f.verdict !== "allow").map((f) => `• ${f.reason}`);
     const text = [
-      "🛡 Agent Wallet Firewall: approval needed",
+      "🛡 Tollgate: approval needed",
       "",
       summary,
       "",

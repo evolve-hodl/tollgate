@@ -61,7 +61,7 @@ export function formatOutcome(o: Outcome): string {
       ].join("\n");
     case "blocked":
       return [
-        `⛔ Blocked by Agent Wallet Firewall: ${o.summary}`,
+        `⛔ Blocked by Tollgate: ${o.summary}`,
         ...flagged,
         "This transaction is not allowed by the owner's policy. Do not retry it in another form; tell the user what was blocked and why.",
       ].join("\n");

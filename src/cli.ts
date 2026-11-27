@@ -22,6 +22,6 @@ switch (command) {
     });
     break;
   default:
-    console.error(`Unknown command "${command}". Use: agent-wallet-firewall [init | bench [--intent] | serve]`);
+    console.error(`Unknown command "${command}". Use: tollgate [init | bench [--intent] | serve]`);
     process.exitCode = 1;
 }

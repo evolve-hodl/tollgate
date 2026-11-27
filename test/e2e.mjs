@@ -25,7 +25,7 @@ async function rpc(method, params) {
 }
 
 function setupHome({ intent = false } = {}) {
-  const home = mkdtempSync(join(tmpdir(), "awf-e2e-"));
+  const home = mkdtempSync(join(tmpdir(), "tollgate-e2e-"));
   const key = generatePrivateKey();
   writeFileSync(join(home, ".env"), `PRIVATE_KEY=${key}\nRPC_URL=${RPC}\n`);
   writeFileSync(
@@ -43,7 +43,7 @@ function setupHome({ intent = false } = {}) {
 }
 
 async function connect(home) {
-  const env = { ...process.env, AGENT_FIREWALL_HOME: home };
+  const env = { ...process.env, TOLLGATE_HOME: home };
   delete env.ANTHROPIC_API_KEY;
   delete env.TELEGRAM_BOT_TOKEN;
   const client = new Client({ name: "e2e-agent", version: "0" });

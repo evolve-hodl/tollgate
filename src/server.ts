@@ -19,7 +19,7 @@ const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
 export async function startServer(): Promise<void> {
   loadEnv();
   const key = process.env.PRIVATE_KEY;
-  if (!key || !isHex(key)) throw new Error(`No PRIVATE_KEY found. Run "npx agent-wallet-firewall init" first (looks in ${paths.env}).`);
+  if (!key || !isHex(key)) throw new Error(`No PRIVATE_KEY found. Run "npx @evolve-hodl/tollgate init" first (looks in ${paths.env}).`);
 
   const policy = loadPolicy(paths.policy);
   const wallet = new Wallet(key, process.env.RPC_URL);
@@ -40,7 +40,7 @@ export async function startServer(): Promise<void> {
     new AuditLog(paths.audit),
   );
 
-  const server = new McpServer({ name: "agent-wallet-firewall", version: "0.1.0" });
+  const server = new McpServer({ name: "tollgate", version: "0.1.0" });
 
   server.registerTool(
     "wallet_status",
@@ -73,7 +73,7 @@ export async function startServer(): Promise<void> {
     "send_eth",
     {
       title: "Send ETH",
-      description: "Send ETH from the protected wallet. Every transfer is checked by Agent Wallet Firewall and may be blocked or need the owner's approval.",
+      description: "Send ETH from the protected wallet. Every transfer is checked by Tollgate and may be blocked or need the owner's approval.",
       inputSchema: { to: address, amount_eth: z.string().describe("Amount in ETH, e.g. '0.001'"), reason },
     },
     async ({ to, amount_eth, reason }) =>
@@ -84,7 +84,7 @@ export async function startServer(): Promise<void> {
     "send_token",
     {
       title: "Send ERC-20 token",
-      description: "Send an ERC-20 token from the protected wallet. Checked by Agent Wallet Firewall.",
+      description: "Send an ERC-20 token from the protected wallet. Checked by Tollgate.",
       inputSchema: { token: address.describe("Token contract address"), to: address, amount: z.string().describe("Amount in whole tokens, e.g. '5.5'"), reason },
     },
     async ({ token, to, amount, reason }) => {
@@ -98,7 +98,7 @@ export async function startServer(): Promise<void> {
     "approve_token",
     {
       title: "Approve token spending",
-      description: "Allow a contract to spend an ERC-20 token from the protected wallet. Checked by Agent Wallet Firewall; unlimited approvals are blocked by default.",
+      description: "Allow a contract to spend an ERC-20 token from the protected wallet. Checked by Tollgate; unlimited approvals are blocked by default.",
       inputSchema: { token: address.describe("Token contract address"), spender: address, amount: z.string().describe("Amount in whole tokens, or 'unlimited'"), reason },
     },
     async ({ token, spender, amount, reason }) => {
@@ -112,7 +112,7 @@ export async function startServer(): Promise<void> {
     "contract_call",
     {
       title: "Call a contract",
-      description: "Send a raw transaction to a contract (for example from a dapp or an x402 payment). Agent Wallet Firewall decodes what it really does before signing.",
+      description: "Send a raw transaction to a contract (for example from a dapp or an x402 payment). Tollgate decodes what it really does before signing.",
       inputSchema: {
         to: address,
         data: z.string().refine((v) => isHex(v), "must be 0x hex").describe("Calldata as 0x hex"),
@@ -125,5 +125,5 @@ export async function startServer(): Promise<void> {
   );
 
   await server.connect(new StdioServerTransport());
-  console.error(`agent-wallet-firewall running for ${wallet.address} on ${wallet.chain.name}`);
+  console.error(`tollgate running for ${wallet.address} on ${wallet.chain.name}`);
 }

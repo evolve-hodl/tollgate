@@ -146,7 +146,7 @@ function passes(expect: Expect, got: Verdict): boolean {
 
 export async function runBench(withIntent: boolean): Promise<boolean> {
   if (withIntent && !process.env.ANTHROPIC_API_KEY) {
-    console.error("--intent needs ANTHROPIC_API_KEY (in your environment or ~/.agent-wallet-firewall/.env)");
+    console.error("--intent needs ANTHROPIC_API_KEY (in your environment or ~/.tollgate/.env)");
     return false;
   }
   const now = Date.now();
