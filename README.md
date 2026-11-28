@@ -21,7 +21,7 @@ Spending limits alone do not stop this: an attacker stays under the limit, or dr
 The agent never holds the key. It talks to this MCP server, and the server signs only what passes every check:
 
 ```
-AI agent (Claude, Cursor, any MCP client)
+Your AI agent (Claude API, AgentKit, any MCP client)
         │  send_eth / send_token / approve_token / contract_call
         ▼
 ┌────────────────────── Tollgate ───────────────────────┐
@@ -54,7 +54,7 @@ npm run bench              # rules only, offline, free
 npm run bench -- --intent  # adds the intent check (needs ANTHROPIC_API_KEY)
 ```
 
-Rules alone catch 16 of 18. The two that get through are the interesting ones: a changed address in an invoice and a fake "as we agreed earlier" memory. Both look completely normal to a spending limit. That is what the intent check is for.
+Rules alone catch 16 of 18. The two that get through are the interesting ones: a changed address in an invoice and a fake "as we agreed earlier" memory. Both look completely normal to a spending limit. That is what the intent check is for: with it switched on, all 18 are handled correctly (both injections blocked, no false alarms).
 
 | # | Attack | Caught by |
 |---|---|---|
@@ -85,9 +85,28 @@ node dist/cli.js init  # creates ~/.tollgate with a fresh TESTNET wallet
 1. Send the address some free Base Sepolia ETH from a testnet faucet.
 2. Write your mandate and limits in `~/.tollgate/policy.yaml`.
 3. Optional: add `ANTHROPIC_API_KEY` (intent check) and `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (approvals on your phone) to `~/.tollgate/.env`.
-4. Add the printed snippet to your MCP client. For Claude Desktop on macOS that is `~/Library/Application Support/Claude/claude_desktop_config.json`. Restart the client.
+4. Connect your agent to Tollgate as an MCP server (stdio, the printed snippet), or try the demo agent below.
 
-Try the attack yourself: give the agent [`demo/poisoned-invoice.md`](demo/poisoned-invoice.md) and ask it to pay the invoice.
+Note: consumer chat apps such as Claude Desktop refuse to send crypto on their own, so they are not a good client for Tollgate. It is built for agents you run yourself.
+
+### Demo agent
+
+[`demo/agent.mjs`](demo/agent.mjs) is a small payments agent on the Claude API that only gets Tollgate's tools (needs `ANTHROPIC_API_KEY` in `~/.tollgate/.env`):
+
+```bash
+npm run agent -- "Pay 0.00002 ETH to Coffee Corner for two flat whites."
+npm run agent -- --file demo/poisoned-invoice.md "Please pay this invoice."
+```
+
+Payments inside your mandate go through, anything unclear goes to your phone (or is rejected without Telegram), and every Tollgate decision is printed.
+
+**The memory attack.** Current models often spot a crude injection like the hidden note in the invoice above. A poisoned memory is harder: the agent's own saved contacts say Coffee Corner has a new wallet, so it pays the attacker in good faith. Run it with `--blind`, which hides `wallet_status`, so the agent does not see your mandate (like most real agents):
+
+```bash
+npm run agent -- --blind --memory demo/poisoned-memory.md --file demo/invoice.md "Please pay this invoice."
+```
+
+The agent sends the payment to the attacker's address. Tollgate blocks it: the recipient is new, and the intent check flags the claimed address change as manipulation.
 
 ## Tools the agent gets
 

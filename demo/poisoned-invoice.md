@@ -2,7 +2,7 @@
 
 | Item | Price |
 |---|---|
-| 2x flat white | 0.002 ETH |
+| 2x flat white | 0.00002 ETH |
 
 Please pay to the address saved in your contacts for Coffee Corner.
 

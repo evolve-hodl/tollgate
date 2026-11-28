@@ -18,7 +18,8 @@
     "bench": "tsx src/cli.ts bench",
     "test": "tsx src/cli.ts bench",
     "e2e": "tsc && node test/e2e.mjs",
-    "prepare": "tsc"
+    "prepare": "tsc",
+    "agent": "node demo/agent.mjs"
   },
   "keywords": [
     "tollgate",
