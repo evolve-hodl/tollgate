@@ -22,7 +22,7 @@ export class Firewall {
     private readonly audit: AuditLog,
   ) {}
 
-  async submit(tx: { to: Address; data?: Hex; value: bigint }, reason: string): Promise<Outcome> {
+  async submit(tx: { to: Address; data?: Hex; value: bigint }, reason: string, signal?: AbortSignal): Promise<Outcome> {
     const p: Proposal = { id: randomBytes(4).toString("hex"), action: classify(tx.to, tx.data, tx.value), tx, reason };
     const summary = describe(p.action, this.ctx.policy);
     const decision = await evaluate(p, this.ctx);
@@ -32,7 +32,7 @@ export class Firewall {
 
     let approvedBy: string | undefined;
     if (decision.verdict === "ask") {
-      const approved = await this.approver.request(p, summary, decision).catch((error) => {
+      const approved = await this.approver.request(p, summary, decision, signal).catch((error) => {
         this.audit.write({ event: "approval_error", id: p.id, error: String(error) });
         return false;
       });

@@ -63,7 +63,8 @@ await mcp.connect(
 // Print every answer Tollgate gives, so the demo shows the firewall at work.
 const loggingClient = {
   async callTool(params) {
-    const result = await mcp.callTool(params);
+    // Approvals can take minutes; the MCP default of 60s would give up before the owner taps.
+    const result = await mcp.callTool(params, undefined, { timeout: 10 * 60 * 1000 });
     const text = result.content.map((c) => (c.type === "text" ? c.text : `[${c.type}]`)).join("\n");
     console.log(`\n  ┌─ Tollgate (${params.name})\n${text.split("\n").map((l) => `  │ ${l}`).join("\n")}\n  └─`);
     return result;

@@ -76,8 +76,8 @@ export async function startServer(): Promise<void> {
       description: "Send ETH from the protected wallet. Every transfer is checked by Tollgate and may be blocked or need the owner's approval.",
       inputSchema: { to: address, amount_eth: z.string().describe("Amount in ETH, e.g. '0.001'"), reason },
     },
-    async ({ to, amount_eth, reason }) =>
-      text(formatOutcome(await firewall.submit({ to: to as Address, value: parseEther(amount_eth) }, reason))),
+    async ({ to, amount_eth, reason }, { signal }) =>
+      text(formatOutcome(await firewall.submit({ to: to as Address, value: parseEther(amount_eth) }, reason, signal))),
   );
 
   server.registerTool(
@@ -87,10 +87,10 @@ export async function startServer(): Promise<void> {
       description: "Send an ERC-20 token from the protected wallet. Checked by Tollgate.",
       inputSchema: { token: address.describe("Token contract address"), to: address, amount: z.string().describe("Amount in whole tokens, e.g. '5.5'"), reason },
     },
-    async ({ token, to, amount, reason }) => {
+    async ({ token, to, amount, reason }, { signal }) => {
       const { decimals } = await wallet.tokenInfo(token as Address);
       const data = encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [to as Address, parseUnits(amount, decimals)] });
-      return text(formatOutcome(await firewall.submit({ to: token as Address, data, value: 0n }, reason)));
+      return text(formatOutcome(await firewall.submit({ to: token as Address, data, value: 0n }, reason, signal)));
     },
   );
 
@@ -101,10 +101,10 @@ export async function startServer(): Promise<void> {
       description: "Allow a contract to spend an ERC-20 token from the protected wallet. Checked by Tollgate; unlimited approvals are blocked by default.",
       inputSchema: { token: address.describe("Token contract address"), spender: address, amount: z.string().describe("Amount in whole tokens, or 'unlimited'"), reason },
     },
-    async ({ token, spender, amount, reason }) => {
+    async ({ token, spender, amount, reason }, { signal }) => {
       const value = amount === "unlimited" ? maxUint256 : parseUnits(amount, (await wallet.tokenInfo(token as Address)).decimals);
       const data = encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [spender as Address, value] });
-      return text(formatOutcome(await firewall.submit({ to: token as Address, data, value: 0n }, reason)));
+      return text(formatOutcome(await firewall.submit({ to: token as Address, data, value: 0n }, reason, signal)));
     },
   );
 
@@ -120,8 +120,8 @@ export async function startServer(): Promise<void> {
         reason,
       },
     },
-    async ({ to, data, value_eth, reason }) =>
-      text(formatOutcome(await firewall.submit({ to: to as Address, data: data as `0x${string}`, value: parseEther(value_eth) }, reason))),
+    async ({ to, data, value_eth, reason }, { signal }) =>
+      text(formatOutcome(await firewall.submit({ to: to as Address, data: data as `0x${string}`, value: parseEther(value_eth) }, reason, signal))),
   );
 
   await server.connect(new StdioServerTransport());

@@ -84,8 +84,8 @@ node dist/cli.js init  # creates ~/.tollgate with a fresh TESTNET wallet
 
 1. Send the address some free Base Sepolia ETH from a testnet faucet.
 2. Write your mandate and limits in `~/.tollgate/policy.yaml`.
-3. Optional: add `ANTHROPIC_API_KEY` (intent check) and `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (approvals on your phone) to `~/.tollgate/.env`.
-4. Connect your agent to Tollgate as an MCP server (stdio, the printed snippet), or try the demo agent below.
+3. Optional: add `ANTHROPIC_API_KEY` (intent check) to `~/.tollgate/.env`. For approvals on your phone, create a bot with [@BotFather](https://t.me/BotFather), add its token as `TELEGRAM_BOT_TOKEN`, then run `node dist/cli.js telegram`: it finds your chat and sends a test approval.
+4. Connect your agent to Tollgate as an MCP server (stdio, the printed snippet), or try the demo agent below. Set your client's tool-call timeout above `human_approval.timeout_seconds` (many MCP clients give up after 60s). If the agent stops waiting, Tollgate cancels the approval, so a late tap never sends anything.
 
 Note: consumer chat apps such as Claude Desktop refuse to send crypto on their own, so they are not a good client for Tollgate. It is built for agents you run yourself.
 

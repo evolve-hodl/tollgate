@@ -62,7 +62,7 @@ export function init(): void {
         "# Intent check (optional): https://console.anthropic.com",
         "ANTHROPIC_API_KEY=",
         "",
-        "# Approvals on your phone (optional): create a bot with @BotFather, then get your chat id from @userinfobot",
+        "# Approvals on your phone (optional): create a bot with @BotFather, paste its token here, then run `tollgate telegram`",
         "TELEGRAM_BOT_TOKEN=",
         "TELEGRAM_CHAT_ID=",
         "",

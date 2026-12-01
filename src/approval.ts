@@ -3,7 +3,8 @@ import type { Decision, Proposal } from "./types.js";
 /** Asks a human when a check says "ask". Resolves true only on an explicit approval. */
 export interface Approver {
   readonly name: string;
-  request(p: Proposal, summary: string, decision: Decision): Promise<boolean>;
+  /** `signal` aborts when the agent stops waiting; the answer is then always "no". */
+  request(p: Proposal, summary: string, decision: Decision, signal?: AbortSignal): Promise<boolean>;
 }
 
 export class NoApprover implements Approver {
@@ -29,9 +30,10 @@ export class TelegramApprover implements Approver {
     private readonly timeoutSeconds: number,
   ) {}
 
-  private async api<T>(method: string, body: object): Promise<T> {
+  private async api<T>(method: string, body: object, signal?: AbortSignal): Promise<T> {
     const res = await fetch(`https://api.telegram.org/bot${this.token}/${method}`, {
       method: "POST",
+      signal,
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
@@ -40,7 +42,7 @@ export class TelegramApprover implements Approver {
     return json.result;
   }
 
-  async request(p: Proposal, summary: string, decision: Decision): Promise<boolean> {
+  async request(p: Proposal, summary: string, decision: Decision, signal?: AbortSignal): Promise<boolean> {
     const flagged = decision.findings.filter((f) => f.verdict !== "allow").map((f) => `• ${f.reason}`);
     const text = [
       "🛡 Tollgate: approval needed",
@@ -66,13 +68,15 @@ export class TelegramApprover implements Approver {
     });
 
     const deadline = Date.now() + this.timeoutSeconds * 1000;
-    while (Date.now() < deadline) {
+    while (Date.now() < deadline && !signal?.aborted) {
       const wait = Math.max(1, Math.min(25, Math.floor((deadline - Date.now()) / 1000)));
-      const updates = await this.api<TelegramUpdate[]>("getUpdates", {
-        offset: this.offset,
-        timeout: wait,
-        allowed_updates: ["callback_query"],
-      });
+      let updates: TelegramUpdate[];
+      try {
+        updates = await this.api<TelegramUpdate[]>("getUpdates", { offset: this.offset, timeout: wait, allowed_updates: ["callback_query"] }, signal);
+      } catch (error) {
+        if (signal?.aborted) break;
+        throw error;
+      }
       for (const u of updates) {
         this.offset = u.update_id + 1;
         const cq = u.callback_query;
@@ -84,7 +88,9 @@ export class TelegramApprover implements Approver {
         return approved;
       }
     }
-    await this.finish(sent.message_id, text, "⏱ Timed out, rejected");
+    // An approval that arrives after the agent gave up must never send anything:
+    // the agent already reported a failure and might retry, paying twice.
+    await this.finish(sent.message_id, text, signal?.aborted ? "🚫 Cancelled, the agent stopped waiting" : "⏱ Timed out, rejected");
     return false;
   }
 
