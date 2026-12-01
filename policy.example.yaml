@@ -36,5 +36,5 @@ human_approval:
 
 intent_check:
   enabled: true             # needs ANTHROPIC_API_KEY in ~/.tollgate/.env
-  model: claude-opus-5-5
+  model: claude-haiku-5-5   # 27/27 in the benchmark at ~$0.00014 per check; claude-opus-5-5 also works
   when_unavailable: ask     # what to do if the check cannot run: ask | deny | allow

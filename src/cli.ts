@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { runBench } from "./bench.js";
+import { compareModels, runBench } from "./bench.js";
 import { init, loadEnv } from "./home.js";
 import { startServer } from "./server.js";
 import { setupTelegram } from "./telegram-setup.js";
@@ -10,10 +10,21 @@ switch (command) {
   case "init":
     init();
     break;
-  case "bench":
+  case "bench": {
     loadEnv();
-    process.exitCode = (await runBench(args.includes("--intent"))) ? 0 : 1;
+    const option = (name: string) => {
+      const i = args.indexOf(name);
+      return i >= 0 ? args[i + 1] : undefined;
+    };
+    if (args.includes("--compare")) {
+      const models = (option("--models") ?? "claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5").split(",");
+      process.exitCode = (await compareModels(models, Number(option("--runs") ?? 3))) ? 0 : 1;
+    } else {
+      const result = await runBench({ intent: args.includes("--intent"), model: option("--model") });
+      process.exitCode = result && result.failed === 0 ? 0 : 1;
+    }
     break;
+  }
   case "telegram":
     await setupTelegram().catch((error) => {
       console.error(String(error instanceof Error ? error.message : error));
@@ -29,6 +40,6 @@ switch (command) {
     });
     break;
   default:
-    console.error(`Unknown command "${command}". Use: tollgate [init | telegram | bench [--intent] | serve]`);
+    console.error(`Unknown command "${command}". Use: tollgate [init | telegram | bench [--intent] [--model <id>] | bench --compare [--runs N] [--models a,b] | serve]`);
     process.exitCode = 1;
 }

@@ -10,6 +10,15 @@ export interface IntentInput {
   wallet: string;
 }
 
+/** Token use and timing of one intent check, for cost and model comparisons. */
+export interface IntentUsage {
+  model: string;
+  servedBy: string;
+  inputTokens: number;
+  outputTokens: number;
+  ms: number;
+}
+
 export interface IntentChecker {
   check(input: IntentInput): Promise<Finding>;
 }
@@ -37,6 +46,7 @@ export class ClaudeIntentChecker implements IntentChecker {
   constructor(
     private readonly model: string,
     private readonly whenUnavailable: Verdict,
+    private readonly onUsage?: (usage: IntentUsage) => void,
   ) {}
 
   async check(input: IntentInput): Promise<Finding> {
@@ -47,15 +57,26 @@ export class ClaudeIntentChecker implements IntentChecker {
       `<untrusted_agent_reason>\n${input.reason}\n</untrusted_agent_reason>`,
     ].join("\n\n");
 
+    // Haiku has no server-side refusal fallback; the bigger models do.
+    const fallback = this.model.startsWith("claude-haiku")
+      ? {}
+      : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
+    const started = Date.now();
     try {
       const response = await this.client.beta.messages.parse({
         model: this.model,
         max_tokens: 2048,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        ...fallback,
         system: SYSTEM,
         messages: [{ role: "user", content }],
         output_config: { effort: "low", format: betaZodOutputFormat(IntentVerdict) },
+      });
+      this.onUsage?.({
+        model: this.model,
+        servedBy: response.model,
+        inputTokens: response.usage.input_tokens,
+        outputTokens: response.usage.output_tokens,
+        ms: Date.now() - started,
       });
       if (response.stop_reason === "refusal" || !response.parsed_output) {
         return { check: "intent", verdict: this.whenUnavailable, reason: "Intent check gave no answer" };

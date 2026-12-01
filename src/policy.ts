@@ -48,7 +48,7 @@ export const PolicySchema = z.object({
   intent_check: z
     .object({
       enabled: z.boolean().default(true),
-      model: z.string().default("claude-opus-5-5"),
+      model: z.string().default("claude-haiku-5-5"),
       when_unavailable: z.enum(["ask", "deny", "allow"]).default("ask"),
     })
     .prefault({}),
