@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { encodeFunctionData, erc20Abi, formatEther, formatUnits, isAddress, isHex, maxUint256, parseEther, parseUnits, type Address } from "viem";
+import { encodeFunctionData, erc20Abi, formatEther, formatUnits, isAddress, isHex, maxUint256, parseUnits, type Address } from "viem";
 import { z } from "zod";
 import { NoApprover, TelegramApprover, type Approver } from "./approval.js";
 import { AuditLog } from "./audit.js";
@@ -16,10 +16,20 @@ const address = z.string().refine((v) => isAddress(v), "not a valid address").de
 const reason = z.string().min(1).describe("Why you are doing this, in one sentence. The owner sees it.");
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
 
+/** Strict amounts: plain positive decimals only. No "1e18", no "-1", no silent rounding of extra decimals. */
+function toUnits(value: string, decimals: number, { allowZero = false } = {}): bigint {
+  const v = value.trim();
+  if (!/^\d+(\.\d+)?$/.test(v)) throw new Error(`"${value}" is not a plain decimal amount like 0.001`);
+  if ((v.split(".")[1] ?? "").length > decimals) throw new Error(`"${value}" has more than ${decimals} decimals`);
+  const parsed = parseUnits(v, decimals);
+  if (parsed === 0n && !allowZero) throw new Error("The amount must be greater than 0");
+  return parsed;
+}
+
 export async function startServer(): Promise<void> {
   loadEnv();
   const key = process.env.PRIVATE_KEY;
-  if (!key || !isHex(key)) throw new Error(`No PRIVATE_KEY found. Run "npx @evolve-hodl/tollgate init" first (looks in ${paths.env}).`);
+  if (!key || !isHex(key)) throw new Error(`No PRIVATE_KEY found. Run "node dist/cli.js init" in the Tollgate folder first (looks in ${paths.env}).`);
 
   const policy = loadPolicy(paths.policy);
   const wallet = new Wallet(key, process.env.RPC_URL);
@@ -38,6 +48,7 @@ export async function startServer(): Promise<void> {
     { policy, ledger, threats: loadThreats(paths.threats), chain: wallet, intent, wallet: wallet.address },
     approver,
     new AuditLog(paths.audit),
+    paths.lock,
   );
 
   const server = new McpServer({ name: "tollgate", version: "0.1.0" });
@@ -50,6 +61,7 @@ export async function startServer(): Promise<void> {
       inputSchema: {},
     },
     async () => {
+      ledger.reload();
       const now = Date.now();
       const day = now - 24 * 3600 * 1000;
       const lines = [
@@ -77,7 +89,7 @@ export async function startServer(): Promise<void> {
       inputSchema: { to: address, amount_eth: z.string().describe("Amount in ETH, e.g. '0.001'"), reason },
     },
     async ({ to, amount_eth, reason }, { signal }) =>
-      text(formatOutcome(await firewall.submit({ to: to as Address, value: parseEther(amount_eth) }, reason, signal))),
+      text(formatOutcome(await firewall.submit({ to: to as Address, value: toUnits(amount_eth, 18) }, reason, signal))),
   );
 
   server.registerTool(
@@ -89,7 +101,7 @@ export async function startServer(): Promise<void> {
     },
     async ({ token, to, amount, reason }, { signal }) => {
       const { decimals } = await wallet.tokenInfo(token as Address);
-      const data = encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [to as Address, parseUnits(amount, decimals)] });
+      const data = encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [to as Address, toUnits(amount, decimals)] });
       return text(formatOutcome(await firewall.submit({ to: token as Address, data, value: 0n }, reason, signal)));
     },
   );
@@ -102,7 +114,7 @@ export async function startServer(): Promise<void> {
       inputSchema: { token: address.describe("Token contract address"), spender: address, amount: z.string().describe("Amount in whole tokens, or 'unlimited'"), reason },
     },
     async ({ token, spender, amount, reason }, { signal }) => {
-      const value = amount === "unlimited" ? maxUint256 : parseUnits(amount, (await wallet.tokenInfo(token as Address)).decimals);
+      const value = amount === "unlimited" ? maxUint256 : toUnits(amount, (await wallet.tokenInfo(token as Address)).decimals, { allowZero: true });
       const data = encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [spender as Address, value] });
       return text(formatOutcome(await firewall.submit({ to: token as Address, data, value: 0n }, reason, signal)));
     },
@@ -121,7 +133,7 @@ export async function startServer(): Promise<void> {
       },
     },
     async ({ to, data, value_eth, reason }, { signal }) =>
-      text(formatOutcome(await firewall.submit({ to: to as Address, data: data as `0x${string}`, value: parseEther(value_eth) }, reason, signal))),
+      text(formatOutcome(await firewall.submit({ to: to as Address, data: data as `0x${string}`, value: toUnits(value_eth, 18, { allowZero: true }) }, reason, signal))),
   );
 
   await server.connect(new StdioServerTransport());

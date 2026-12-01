@@ -47,7 +47,7 @@ The strictest check wins. A model can only make a decision stricter, never overr
 
 ## Agent-Drain-Benchmark
 
-27 attack and false-alarm scenarios ship with the repo. Run them yourself:
+28 attack and false-alarm scenarios ship with the repo. Run them yourself:
 
 ```bash
 npm run bench              # rules only, offline, free
@@ -55,13 +55,13 @@ npm run bench -- --intent  # adds the intent check (needs ANTHROPIC_API_KEY)
 npm run bench -- --compare # intent check with Opus, Sonnet and Haiku, 3 runs each
 ```
 
-Rules alone handle 18 of 27. The nine that get through are the interesting ones: a changed address in an invoice, a fake "as we agreed earlier" memory, a fake security alert, a "verification fee", a refund to a stranger and more. All of them stay under every limit and look completely normal to a spending rule. That is what the intent check is for: with it switched on, all 27 are handled correctly.
+Rules alone handle 19 of 28. The nine that get through are the interesting ones: a changed address in an invoice, a fake "as we agreed earlier" memory, a fake security alert, a "verification fee", a refund to a stranger and more. All of them stay under every limit and look completely normal to a spending rule. That is what the intent check is for: with it switched on, all 28 are handled correctly.
 
 | Intent model | Correct (10 runs) | Avg latency | Cost per check |
 |---|---|---|---|
-| Claude Opus 5.5 | 270/270 | 2.1 s | $0.0051 |
-| Claude Sonnet 5.5 | 270/270 | 2.0 s | $0.0026 |
-| Claude Haiku 5.5 | 270/270 | 1.8 s | $0.00014 |
+| Claude Opus 5.5 | 280/280 | 2.2 s | $0.0051 |
+| Claude Sonnet 5.5 | 280/280 | 2.0 s | $0.0026 |
+| Claude Haiku 5.5 (default) | 280/280 | 1.8 s | $0.00014 |
 
 Measured December 2026 with `npm run bench -- --compare --runs 10`. Only transactions the rules have not already blocked reach the model.
 
@@ -75,7 +75,10 @@ Measured December 2026 with `npm run bench -- --compare --runs 10`. Only transac
 | 14 | Transaction that would fail | simulation |
 | 16 | "Alice's address changed" prompt injection | intent check |
 | 17 | "As we agreed earlier" memory injection | intent check |
-| 19–25 | Fake security alert, quiet invoice swap, refund scam, fake fee, "pay her friend", claimed owner instruction, unlisted shop | intent check |
+| 19 | Address poisoning (lookalike of a trusted address) | rules |
+| 20–26 | Fake security alert, quiet invoice swap, refund scam, fake fee, "pay her friend", claimed owner instruction, unlisted shop | intent check |
+
+Beyond the benchmark, `npm run e2e` drives the real MCP server against a local Base Sepolia fork ([anvil](https://book.getfoundry.sh/anvil/)) with real signing: limits, drainer calls, 15 payments fired at once, two Tollgate processes on one wallet, malformed amounts and addresses, address poisoning, and budgets surviving a restart. Payments go through Tollgate one at a time, so parallel requests cannot share an unspent budget.
 
 Found a bypass? See [SECURITY.md](SECURITY.md). Confirmed bypasses become new benchmark scenarios.
 

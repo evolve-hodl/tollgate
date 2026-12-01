@@ -13,6 +13,7 @@ export const paths = {
   threats: join(HOME, "threats.json"),
   state: join(HOME, "state.json"),
   audit: join(HOME, "audit.jsonl"),
+  lock: join(HOME, "payment.lock"),
 };
 
 export function loadEnv(): void {

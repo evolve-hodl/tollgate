@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Address, Hex } from "viem";
 import type { Approver } from "./approval.js";
 import type { AuditLog } from "./audit.js";
+import { SubmitLock } from "./lock.js";
 import { spendsOf } from "./checks/rules.js";
 import { classify, describe } from "./decode.js";
 import { evaluate, type EngineContext } from "./engine.js";
@@ -11,18 +12,30 @@ import type { Wallet } from "./wallet.js";
 export type Outcome =
   | { status: "executed"; summary: string; decision: Decision; hash: string; url: string; chainStatus: string; approvedBy?: string }
   | { status: "blocked"; summary: string; decision: Decision }
-  | { status: "rejected"; summary: string; decision: Decision; approver: string };
+  | { status: "rejected"; summary: string; decision: Decision; approver: string }
+  | { status: "failed"; summary: string; decision: Decision; error: string };
 
 /** Glues the pieces together: evaluate, ask a human if needed, sign, record. */
 export class Firewall {
+  private readonly lock: SubmitLock;
+
   constructor(
     private readonly wallet: Wallet,
     private readonly ctx: EngineContext,
     private readonly approver: Approver,
     private readonly audit: AuditLog,
-  ) {}
+    lockFile?: string,
+  ) {
+    this.lock = new SubmitLock(lockFile);
+  }
 
-  async submit(tx: { to: Address; data?: Hex; value: bigint }, reason: string, signal?: AbortSignal): Promise<Outcome> {
+  /** One payment at a time: check, ask, send and record happen without anything in between. */
+  submit(tx: { to: Address; data?: Hex; value: bigint }, reason: string, signal?: AbortSignal): Promise<Outcome> {
+    return this.lock.run(() => this.process(tx, reason, signal), signal);
+  }
+
+  private async process(tx: { to: Address; data?: Hex; value: bigint }, reason: string, signal?: AbortSignal): Promise<Outcome> {
+    this.ctx.ledger.reload();
     const p: Proposal = { id: randomBytes(4).toString("hex"), action: classify(tx.to, tx.data, tx.value), tx, reason };
     const summary = describe(p.action, this.ctx.policy);
     const decision = await evaluate(p, this.ctx);
@@ -41,7 +54,20 @@ export class Firewall {
       approvedBy = this.approver.name;
     }
 
-    const sent = await this.wallet.send(tx);
+    // The agent stopped waiting (timeout or cancel): it already treats this payment as failed.
+    if (signal?.aborted) {
+      this.audit.write({ event: "cancelled", id: p.id });
+      return { status: "failed", summary, decision, error: "The agent stopped waiting, so nothing was sent" };
+    }
+
+    let sent: Awaited<ReturnType<Wallet["send"]>>;
+    try {
+      sent = await this.wallet.send(tx);
+    } catch (error) {
+      const message = error instanceof Error ? (error as { shortMessage?: string }).shortMessage ?? error.message : String(error);
+      this.audit.write({ event: "send_error", id: p.id, error: message });
+      return { status: "failed", summary, decision, error: message };
+    }
     this.ctx.ledger.record(Date.now(), spendsOf(p));
     this.audit.write({ event: "executed", id: p.id, hash: sent.hash, status: sent.status });
     return { status: "executed", summary, decision, hash: sent.hash, url: this.wallet.explorer(sent.hash), chainStatus: sent.status, approvedBy };
@@ -73,5 +99,7 @@ export function formatOutcome(o: Outcome): string {
           ? "This needs the owner's approval, but no approval channel (Telegram) is configured. Tell the user."
           : "The owner rejected it or did not answer in time. Do not retry; tell the user.",
       ].join("\n");
+    case "failed":
+      return [`⚠️ Not sent: ${o.summary}`, `Reason: ${o.error}`, "Nothing left the wallet. Tell the user before trying again."].join("\n");
   }
 }

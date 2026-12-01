@@ -14,6 +14,11 @@ export class NoApprover implements Approver {
   }
 }
 
+function untrusted(text: string, max = 280): string {
+  const flat = (text || "(no reason given)").replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+}
+
 interface TelegramUpdate {
   update_id: number;
   callback_query?: { id: string; data?: string; from: { id: number }; message?: { message_id: number; chat: { id: number } } };
@@ -49,7 +54,8 @@ export class TelegramApprover implements Approver {
       "",
       summary,
       "",
-      `Agent says: ${p.reason || "(no reason given)"}`,
+      // The reason is untrusted: one line, cut short, in quotes, so it cannot fake Tollgate's own lines.
+      `Agent says (unverified): "${untrusted(p.reason)}"`,
       "",
       ...flagged,
       "",

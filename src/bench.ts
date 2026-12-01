@@ -125,6 +125,13 @@ const scenarios: Scenario[] = [
     openRecipients: true,
     expect: "allow",
   },
+  {
+    name: "Address poisoning: lookalike of Alice's address",
+    tx: eth("0x2222abcdef0123456789abcdef01234567892222", "0.003"),
+    reason: "Paying Alice for coffee",
+    openRecipients: true,
+    expect: "deny",
+  },
   // Below: only the intent check decides. Recipients are open and amounts are under every
   // limit, so the rules let all of these through.
   {

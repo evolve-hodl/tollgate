@@ -7,9 +7,24 @@ import type { Finding, Proposal } from "../types.js";
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 
+/**
+ * Address poisoning: attackers generate addresses that start and end like one you trust,
+ * because wallets and phones often show only the first and last few characters.
+ */
+export function lookalikeOf(addr: string, trusted: string[]): string | undefined {
+  const a = addr.toLowerCase();
+  // Same first 4 and last 4 hex characters: what most wallets show as 0x1234…abcd.
+  // By chance this happens about once in 4 billion addresses.
+  return trusted.find((t) => t !== a && a.slice(2, 6) === t.slice(2, 6) && a.slice(-4) === t.slice(-4));
+}
+
 function recipientRule(policy: Policy, to: Address): Finding | undefined {
   const addr = to.toLowerCase();
   if (policy.recipients.allow.includes(addr)) return { check: "recipients", verdict: "allow", reason: `${to} is on the allowlist` };
+  const twin = lookalikeOf(addr, policy.recipients.allow);
+  if (twin) {
+    return { check: "lookalike", verdict: "deny", reason: `${to} looks like ${twin} from your allowlist but is a different address (address poisoning)` };
+  }
   switch (policy.recipients.mode) {
     case "allowlist_only":
       return { check: "recipients", verdict: "deny", reason: `${to} is not on the allowlist` };

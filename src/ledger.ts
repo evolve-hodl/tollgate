@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 interface Entry {
   ts: number;
@@ -12,7 +12,12 @@ export class Ledger {
   private entries: Entry[] = [];
 
   constructor(private readonly path?: string) {
-    if (path && existsSync(path)) this.entries = JSON.parse(readFileSync(path, "utf8")).entries ?? [];
+    this.reload();
+  }
+
+  /** Reads the file again, so spends by other Tollgate processes on the same wallet count too. */
+  reload(): void {
+    if (this.path && existsSync(this.path)) this.entries = JSON.parse(readFileSync(this.path, "utf8")).entries ?? [];
   }
 
   spentSince(asset: string, since: number): bigint {
@@ -31,6 +36,10 @@ export class Ledger {
     // Only the last day matters for budgets.
     const cutoff = ts - 2 * 24 * 3600 * 1000;
     this.entries = this.entries.filter((e) => e.ts >= cutoff);
-    if (this.path) writeFileSync(this.path, JSON.stringify({ entries: this.entries }, null, 2));
+    if (this.path) {
+      // Write then rename, so a crash never leaves half a file behind.
+      writeFileSync(`${this.path}.tmp`, JSON.stringify({ entries: this.entries }, null, 2));
+      renameSync(`${this.path}.tmp`, this.path);
+    }
   }
 }
