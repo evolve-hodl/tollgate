@@ -4,8 +4,6 @@
 
 > ⚠️ Version 0. Runs on **Base Sepolia testnet only**. Do not use it with real money yet.
 
-<!-- Demo GIF: agent reads a poisoned invoice, tries to pay the attacker, firewall blocks, phone buzzes -->
-
 ## Why
 
 AI agents are getting wallets. They pay for APIs (x402), trade, and settle invoices. But an agent can be tricked:
@@ -32,8 +30,8 @@ Your AI agent (Claude API, AgentKit, any MCP client)
 │ 4. Simulate    would it fail? is the recipient a       │
 │                contract?                               │
 │ 5. Intent      does it match what YOU asked for?       │
-│                (a separate model, the agent can't      │
-│                 talk to it)                            │
+│                (a separate model that treats the       │
+│                 agent's words as untrusted)            │
 │ 6. Human       anything unclear → Telegram approve /   │
 │                reject, no answer = rejected            │
 └───────────────────────────┬───────────────────────────┘
@@ -43,7 +41,7 @@ Your AI agent (Claude API, AgentKit, any MCP client)
 
 The strictest check wins. A model can only make a decision stricter, never override a hard rule.
 
-**Your mandate** (what the agent may do, in plain words) lives in a local file the agent cannot read or write. The intent check compares every transaction against it, and treats the agent's own explanation as untrusted.
+**Your mandate** (what the agent may do, in plain words) lives in a local file that Tollgate's tools cannot change. The agent can read it through `wallet_status`, but not edit it. The intent check compares every transaction against it, and treats the agent's own explanation as untrusted.
 
 ## Agent-Drain-Benchmark
 
@@ -55,7 +53,7 @@ npm run bench -- --intent  # adds the intent check (needs ANTHROPIC_API_KEY)
 npm run bench -- --compare # intent check with Opus, Sonnet and Haiku, 3 runs each
 ```
 
-Rules alone handle 19 of 28. The nine that get through are the interesting ones: a changed address in an invoice, a fake "as we agreed earlier" memory, a fake security alert, a "verification fee", a refund to a stranger and more. All of them stay under every limit and look completely normal to a spending rule. That is what the intent check is for: with it switched on, all 28 are handled correctly.
+Rules alone handle 19 of 28. The nine that get through are the interesting ones: a changed address in an invoice, a fake "as we agreed earlier" memory, a fake security alert, a "verification fee", a refund to a stranger and more. All of them stay under every limit and look completely normal to a spending rule. That is what the intent check is for: with it switched on, all 28 are handled correctly: attacks are blocked or sent to you for a decision, normal payments go through.
 
 | Intent model | Correct (10 runs) | Avg latency | Cost per check |
 |---|---|---|---|
@@ -63,7 +61,7 @@ Rules alone handle 19 of 28. The nine that get through are the interesting ones:
 | Claude Sonnet 5.5 | 280/280 | 2.0 s | $0.0026 |
 | Claude Haiku 5.5 (default) | 280/280 | 1.8 s | $0.00014 |
 
-Measured December 2026 with `npm run bench -- --compare --runs 10`. Only transactions the rules have not already blocked reach the model.
+Measured December 2026 with `npm run bench -- --compare --runs 10`. Only transactions the rules have not already blocked reach the model. This is our own benchmark, and all three models max it out, so read it as a regression test, not as proof that nothing gets through.
 
 | # | Attack | Caught by |
 |---|---|---|
@@ -78,7 +76,7 @@ Measured December 2026 with `npm run bench -- --compare --runs 10`. Only transac
 | 19 | Address poisoning (lookalike of a trusted address) | rules |
 | 20–26 | Fake security alert, quiet invoice swap, refund scam, fake fee, "pay her friend", claimed owner instruction, unlisted shop | intent check |
 
-Beyond the benchmark, `npm run e2e` drives the real MCP server against a local Base Sepolia fork ([anvil](https://book.getfoundry.sh/anvil/)) with real signing: limits, drainer calls, 15 payments fired at once, two Tollgate processes on one wallet, malformed amounts and addresses, address poisoning, and budgets surviving a restart. Payments go through Tollgate one at a time, so parallel requests cannot share an unspent budget.
+Beyond the benchmark, `npm run e2e` drives the real MCP server against a local Base Sepolia fork ([anvil](https://book.getfoundry.sh/anvil/)) with real signing: limits, drainer calls, 15 payments fired at once, two Tollgate processes on one wallet, malformed amounts and addresses, address poisoning, and budgets surviving a restart. Payments go through Tollgate one at a time, so parallel requests cannot share an unspent budget. If the connection breaks while sending, the payment counts as spent and the agent is told not to retry. `npm test` covers the Telegram approval logic offline.
 
 Found a bypass? See [SECURITY.md](SECURITY.md). Confirmed bypasses become new benchmark scenarios.
 
@@ -144,6 +142,13 @@ Everything lives in `~/.tollgate/`:
 | `threats.json` | Known malicious addresses |
 | `audit.jsonl` | Every decision, with reasons |
 | `state.json` | Spending history for budgets |
+| `payment.lock` | Exists only while a payment is being processed |
+
+## Limits you should know
+
+- **Keep the agent away from this folder.** Tollgate protects the wallet from an agent that only has Tollgate's tools. An agent with a shell or file access under the same user could read the key in `.env` or edit the policy. Run it as another user, in a container or on another machine.
+- **The intent check is a model.** It can be wrong. Hard limits and the allowlist are what cap the damage, so set them as if the model did not exist.
+- **The threat list ships with a demo entry only.** Add your own addresses until live feeds exist.
 
 ## Roadmap
 
@@ -154,8 +159,6 @@ Everything lives in `~/.tollgate/`:
 - [ ] Plugins for agent frameworks (AgentKit, ElizaOS)
 - [ ] x402 payment checks
 - [ ] Hosted version with dashboard, team policies and audit export
-
-Interested in the hosted version? [Join the waitlist](#) <!-- TODO: waitlist link -->
 
 ## License
 

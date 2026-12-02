@@ -1,5 +1,6 @@
 # Tollgate policy. Lives in ~/.tollgate/policy.yaml.
-# The agent cannot read or change this file, so it is the trusted source of what you want.
+# Tollgate's tools cannot change this file, so it is the trusted source of what you want.
+# Do not give the agent file access to this folder.
 
 # In plain words: what is the agent allowed to do with this wallet?
 # The intent check compares every transaction against this text.
@@ -36,5 +37,5 @@ human_approval:
 
 intent_check:
   enabled: true             # needs ANTHROPIC_API_KEY in ~/.tollgate/.env
-  model: claude-haiku-5-5   # 27/27 in the benchmark at ~$0.00014 per check; claude-opus-5-5 also works
+  model: claude-haiku-5-5   # 28/28 in the benchmark at ~$0.00014 per check; claude-opus-5-5 also works
   when_unavailable: ask     # what to do if the check cannot run: ask | deny | allow

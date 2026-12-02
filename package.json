@@ -16,13 +16,12 @@
     "build": "tsc",
     "dev": "tsx src/cli.ts",
     "bench": "tsx src/cli.ts bench",
-    "test": "tsx src/cli.ts bench",
+    "test": "tsc && node test/telegram.mjs && node dist/cli.js bench",
     "e2e": "tsc && node test/e2e.mjs && node test/hardening.mjs",
     "prepare": "tsc",
     "agent": "node demo/agent.mjs"
   },
   "keywords": [
-    "tollgate",
     "tollgate",
     "mcp",
     "ai-agents",
@@ -54,5 +53,8 @@
     "type": "git",
     "url": "git+https://github.com/evolve-hodl/tollgate.git"
   },
-  "homepage": "https://github.com/evolve-hodl/tollgate#readme"
+  "homepage": "https://github.com/evolve-hodl/tollgate#readme",
+  "overrides": {
+    "ws": "^8.23.1"
+  }
 }

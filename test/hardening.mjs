@@ -4,7 +4,8 @@
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -24,10 +25,10 @@ async function rpc(method, params) {
 }
 const balance = async (a) => BigInt(await rpc("eth_getBalance", [a, "latest"]));
 
-function setupHome({ perHour = 10 } = {}) {
+function setupHome({ perHour = 10, rpcUrl = RPC } = {}) {
   const home = mkdtempSync(join(tmpdir(), "tollgate-hard-"));
   const key = generatePrivateKey();
-  writeFileSync(join(home, ".env"), `PRIVATE_KEY=${key}\nRPC_URL=${RPC}\n`);
+  writeFileSync(join(home, ".env"), `PRIVATE_KEY=${key}\nRPC_URL=${rpcUrl}\n`);
   writeFileSync(
     join(home, "policy.yaml"),
     [
@@ -177,6 +178,59 @@ const sendEth = (client, to, amount, reason = "Coffee") => call(client, "send_et
   await again.close();
   const log = readFileSync(join(home, "audit.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   check("Audit log is valid JSON lines", log.length > 0);
+}
+
+// 6. A connection that breaks while sending must never lead to a second payment.
+{
+  let mode = "ok";
+  const proxy = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const { method, id } = JSON.parse(body);
+    if (method === "eth_sendRawTransaction" && mode === "lost") return req.socket.destroy();
+    if (method === "eth_sendRawTransaction" && mode === "refused")
+      return res.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message: "insufficient funds for gas" } }));
+    const answer = await (await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body })).text();
+    if (method === "eth_sendRawTransaction" && mode === "answer lost") return req.socket.destroy();
+    res.setHeader("content-type", "application/json");
+    res.end(answer);
+  });
+  await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  const { home, address } = setupHome({ rpcUrl: `http://127.0.0.1:${proxy.address().port}` });
+  await rpc("anvil_setBalance", [address, "0xDE0B6B3A7640000"]);
+  const client = await connect(home);
+  const spentToday = async () => /spent today (\S+) of/.exec((await call(client, "wallet_status", {})).out)[1];
+
+  mode = "answer lost";
+  const before = await balance(FRIEND);
+  let r = await sendEth(client, FRIEND, "0.001");
+  check("Sent, but the answer got lost: found on chain and reported as executed", executed(r) && (await balance(FRIEND)) - before === 10n ** 15n, r.out);
+  mode = "refused";
+  r = await sendEth(client, FRIEND, "0.001");
+  check("Refused by the node: reported as not sent, budget untouched", r.out.includes("Not sent") && (await spentToday()) === "0.001", r.out.split("\n").slice(0, 2).join(" | "));
+  mode = "lost";
+  r = await sendEth(client, FRIEND, "0.001");
+  check("Connection lost while sending: says it is unclear, counts against the budget", r.out.includes("do NOT send it again") && (await spentToday()) === "0.002", r.out.split("\n").slice(0, 2).join(" | "));
+  await client.close();
+  proxy.close();
+}
+
+// 7. Locks left behind by a crash do not block payments, a running payment does.
+{
+  const { home, address } = setupHome();
+  await rpc("anvil_setBalance", [address, "0xDE0B6B3A7640000"]);
+  const lock = join(home, "payment.lock");
+  const client = await connect(home);
+  writeFileSync(lock, "99999999");
+  check("Lock of a crashed process is cleared", executed(await sendEth(client, FRIEND, "0.001")) && !existsSync(lock));
+  writeFileSync(lock, String(process.pid)); // this test is alive, so it counts as a running payment
+  const before = await balance(FRIEND);
+  await client.callTool({ name: "send_eth", arguments: { to: FRIEND, amount_eth: "0.001", reason: "Coffee" } }, undefined, { timeout: 1000 }).catch(() => {});
+  rmSync(lock);
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  check("Agent gave up while waiting in line: nothing is sent later", (await balance(FRIEND)) === before);
+  check("Next payment works again", executed(await sendEth(client, FRIEND, "0.001")));
+  await client.close();
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll hardening checks passed");

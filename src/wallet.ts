@@ -1,9 +1,11 @@
 import {
   BaseError,
+  RpcRequestError,
   createPublicClient,
   createWalletClient,
   erc20Abi,
   http,
+  keccak256,
   type Address,
   type Hash,
   type Hex,
@@ -50,13 +52,36 @@ export class Wallet implements ChainReader {
     }
   }
 
-  async send(tx: { to: Address; data?: Hex; value: bigint }): Promise<{ hash: Hash; status: "success" | "reverted" | "pending" }> {
-    const hash = await this.walletClient.sendTransaction({ to: tx.to, data: tx.data, value: tx.value });
+  /** Builds and signs, but sends nothing yet. If this throws, nothing left the wallet. */
+  async sign(tx: { to: Address; data?: Hex; value: bigint }): Promise<{ raw: Hex; hash: Hash }> {
+    const request = await this.walletClient.prepareTransactionRequest({ to: tx.to, data: tx.data, value: tx.value });
+    const raw = await this.walletClient.signTransaction(request);
+    return { raw, hash: keccak256(raw) };
+  }
+
+  /**
+   * "not_sent" only when the node clearly refused the transaction. A lost connection proves nothing:
+   * the transaction may be on its way, so that is "unknown".
+   */
+  async broadcast(signed: { raw: Hex; hash: Hash }): Promise<{ status: "success" | "reverted" | "pending" } | { status: "not_sent" | "unknown"; error: string }> {
+    const { raw, hash } = signed;
+    try {
+      await this.publicClient.sendRawTransaction({ serializedTransaction: raw });
+    } catch (error) {
+      const known = await this.publicClient.getTransaction({ hash }).then(() => true, () => false);
+      if (!known) {
+        const refusal = error instanceof BaseError ? error.walk((e) => e instanceof RpcRequestError) : null;
+        const message = error instanceof BaseError ? error.details || error.shortMessage : String(error);
+        // These come back when an automatic retry hits a node that already has the transaction.
+        const maybeSent = !refusal || /already known|already imported|nonce too low/i.test(message);
+        return { status: maybeSent ? "unknown" : "not_sent", error: message.slice(0, 300) };
+      }
+    }
     try {
       const receipt = await this.publicClient.waitForTransactionReceipt({ hash, timeout: 60_000 });
-      return { hash, status: receipt.status };
+      return { status: receipt.status };
     } catch {
-      return { hash, status: "pending" };
+      return { status: "pending" };
     }
   }
 

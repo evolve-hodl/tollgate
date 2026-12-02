@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 
 /**
  * Lets only one payment through the firewall at a time, inside this process and across
@@ -20,7 +20,7 @@ export class SubmitLock {
       try {
         return await fn();
       } finally {
-        if (this.file) rmSync(this.file, { force: true });
+        if (this.file && readPid(this.file) === process.pid) rmSync(this.file, { force: true });
       }
     } finally {
       release();
@@ -30,28 +30,54 @@ export class SubmitLock {
   private async acquire(signal?: AbortSignal): Promise<void> {
     if (!this.file) return;
     for (;;) {
-      try {
-        writeFileSync(this.file, String(process.pid), { flag: "wx" });
-        return;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      }
-      // A lock left behind by a process that no longer runs is stale.
-      if (!isAlive(Number(readSafe(this.file)))) {
-        rmSync(this.file, { force: true });
+      if (signal?.aborted) throw new Error("Cancelled while another payment was being processed");
+      if (tryLink(this.file)) return;
+      const owner = readPid(this.file);
+      // Our own pid can only be a leftover too (the queue above lets one payment in at a time),
+      // for example after a container restart where Tollgate is always pid 1.
+      if (owner !== undefined && (owner === process.pid || !isAlive(owner))) {
+        removeStale(this.file, owner);
         continue;
       }
-      if (signal?.aborted) throw new Error("Cancelled while another payment was being processed");
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
 }
 
-function readSafe(file: string): string {
+/** Creates the lock with its content already in place, so nobody ever reads a half-written one. */
+function tryLink(file: string): boolean {
+  const own = `${file}.${process.pid}`;
+  writeFileSync(own, String(process.pid));
   try {
-    return readFileSync(file, "utf8");
+    linkSync(own, file);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    return false;
+  } finally {
+    rmSync(own, { force: true });
+  }
+}
+
+/** undefined means there is no lock file (any more). */
+function readPid(file: string): number | undefined {
+  try {
+    return Number(readFileSync(file, "utf8"));
   } catch {
-    return "";
+    return undefined;
+  }
+}
+
+/** Moves the lock aside before deleting it. If another process took it over meanwhile, puts it back. */
+function removeStale(file: string, owner: number): void {
+  const aside = `${file}.stale.${process.pid}`;
+  try {
+    renameSync(file, aside);
+    if (readPid(aside) !== owner) linkSync(aside, file);
+  } catch {
+    // Someone else was faster. The caller simply tries again.
+  } finally {
+    rmSync(aside, { force: true });
   }
 }
 
